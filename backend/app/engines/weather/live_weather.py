@@ -50,6 +50,10 @@ def get_live_weather(
         f"{latitude_key}:"
         f"{longitude_key}"
     )
+    cached_weather = get_cache(cache_key)
+
+    if cached_weather is not None:
+        return cached_weather
 
     # -----------------------------------------------------
     # REQUEST PARAMETERS
@@ -79,104 +83,94 @@ def get_live_weather(
     # LIVE API REQUEST
     # -----------------------------------------------------
 
-    try:
+    last_error = None
 
-        response = requests.get(
-            OPEN_METEO_URL,
-            params=params,
-            timeout=15
-        )
+    for attempt in range(2):
+        try:
+            response = requests.get(
+                OPEN_METEO_URL,
+                params=params,
+                timeout=(5, 20)
+            )
+            response.raise_for_status()
 
-        response.raise_for_status()
+            data = response.json()
+            current = data["current"]
 
-        data = response.json()
+            weather = {
+                "air_temperature": round(
+                    current["temperature_2m"],
+                    2
+                ),
+                "relative_humidity": round(
+                    current["relative_humidity_2m"],
+                    2
+                ),
+                "dew_point": round(
+                    current["dew_point_2m"],
+                    2
+                ),
+                "wind_speed": round(
+                    current["wind_speed_10m"],
+                    2
+                ),
+                "wind_direction": round(
+                    current["wind_direction_10m"],
+                    0
+                ),
+                "total_precipitation": round(
+                    current["precipitation"],
+                    2
+                ),
+                "weather_code": current["weather_code"],
+                "solar_radiation": round(
+                    current["shortwave_radiation"],
+                    2
+                ),
+                "weather_time": current["time"]
+            }
 
-        current = data["current"]
-
-        weather = {
-            "air_temperature": round(
-                current["temperature_2m"],
-                2
-            ),
-
-            "relative_humidity": round(
-                current["relative_humidity_2m"],
-                2
-            ),
-
-            "dew_point": round(
-                current["dew_point_2m"],
-                2
-            ),
-
-            "wind_speed": round(
-                current["wind_speed_10m"],
-                2
-            ),
-
-            "wind_direction": round(
-                current["wind_direction_10m"],
-                0
-            ),
-
-            "total_precipitation": round(
-                current["precipitation"],
-                2
-            ),
-
-            "weather_code": current[
-                "weather_code"
-            ],
-
-            "solar_radiation": round(
-                current["shortwave_radiation"],
-                2
-            ),
-
-            "weather_time": current[
-                "time"
-            ]
-        }
-
-        # -------------------------------------------------
-        # SAVE SUCCESSFUL RESPONSE
-        # -------------------------------------------------
-
-        set_cache(
-            cache_key,
-            weather,
-            LIVE_WEATHER_CACHE_TTL
-        )
-
-        return weather
-
-    # -----------------------------------------------------
-    # FALLBACK TO RECENT CACHE
-    # -----------------------------------------------------
-
-    except (
-        requests.RequestException,
-        KeyError,
-        TypeError,
-        ValueError
-    ) as error:
-
-        print(
-            f"[LIVE WEATHER ERROR] {error}"
-        )
-
-        cached_weather = get_cache(
-            cache_key
-        )
-
-        if cached_weather is not None:
-
-            print(
-                f"[LIVE WEATHER CACHE FALLBACK] "
-                f"{cache_key}"
+            set_cache(
+                cache_key,
+                weather,
+                LIVE_WEATHER_CACHE_TTL
             )
 
-            return cached_weather
+            return weather
 
-        # No live response and no cached response
-        raise
+        except (
+            requests.Timeout,
+            requests.ConnectionError
+        ) as error:
+            last_error = error
+
+            if attempt == 0:
+                continue
+
+        except (
+            requests.RequestException,
+            KeyError,
+            TypeError,
+            ValueError
+        ) as error:
+            last_error = error
+            break
+
+    print(
+        f"[LIVE WEATHER ERROR] {last_error}"
+    )
+
+    cached_weather = get_cache(
+        cache_key
+    )
+
+    if cached_weather is not None:
+        print(
+            f"[LIVE WEATHER CACHE FALLBACK] "
+            f"{cache_key}"
+        )
+        return cached_weather
+
+    raise RuntimeError(
+        "Current weather is unavailable and no cached data exists."
+    ) from last_error

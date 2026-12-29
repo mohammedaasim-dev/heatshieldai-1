@@ -3,7 +3,7 @@ import "./App.css";
 
 import HeatMap from "./HeatMap";
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = "/api";
 
 function App() {
   const [placeName, setPlaceName] = useState("Bengaluru");
@@ -154,28 +154,6 @@ async function loadDashboard(
       throw new Error(
         "Please enter valid coordinates."
       );
-    }
-
-    try {
-      const dashboardParams = new URLSearchParams({
-        lat: String(lat),
-        lon: String(lon),
-        days: "5",
-        top_n: "5"
-      });
-
-      const dashboardResponse = await fetch(
-        `${API_BASE}/dashboard?${dashboardParams.toString()}`
-      );
-
-      if (!dashboardResponse.ok) {
-        throw new Error("Unable to load dashboard intelligence.");
-      }
-
-      setDashboard(await dashboardResponse.json());
-    } catch (err) {
-      console.error("Dashboard error:", err);
-      setDashboard(null);
     }
 
     // =================================================
@@ -335,6 +313,28 @@ if (!selectedDate) {
         err.message ||
         "Unable to load forecast data."
       );
+    }
+
+    try {
+      const dashboardParams = new URLSearchParams({
+        lat: String(lat),
+        lon: String(lon),
+        days: "5",
+        top_n: "5"
+      });
+
+      const dashboardResponse = await fetch(
+        `${API_BASE}/dashboard?${dashboardParams.toString()}`
+      );
+
+      if (!dashboardResponse.ok) {
+        throw new Error("Unable to load dashboard intelligence.");
+      }
+
+      setDashboard(await dashboardResponse.json());
+    } catch (err) {
+      console.error("Dashboard error:", err);
+      setDashboard(null);
     }
 
   } catch (err) {

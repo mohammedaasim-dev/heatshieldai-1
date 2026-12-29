@@ -1,8 +1,8 @@
-import gee
+import ee
 
 def initialize_gee():
     """
     Initializes the Google Earth Engine API.
     """
-    gee.Initialize(project='heatshieldai')
+    ee.Initialize(project='heatshieldai')
     print("GEE connected successfully")

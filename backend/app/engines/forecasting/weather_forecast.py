@@ -1,9 +1,15 @@
 import requests
 
+from app.cache import (
+    get_cache,
+    set_cache,
+)
+
 
 OPEN_METEO_URL = (
     "https://api.open-meteo.com/v1/forecast"
 )
+FORECAST_CACHE_TTL = 10 * 60
 
 
 # =========================================================
@@ -66,6 +72,17 @@ def get_weather_forecast(
         raise ValueError(
             "forecast_days must be either 3 or 5."
         )
+
+    cache_key = (
+        f"weather_forecast:"
+        f"{round(float(latitude), 6)}:"
+        f"{round(float(longitude), 6)}:"
+        f"{forecast_days}"
+    )
+    cached_forecast = get_cache(cache_key)
+
+    if cached_forecast is not None:
+        return cached_forecast
 
     # -----------------------------------------------------
     # API parameters
@@ -131,13 +148,18 @@ def get_weather_forecast(
     # Request
     # -----------------------------------------------------
 
-    response = requests.get(
-        OPEN_METEO_URL,
-        params=params,
-        timeout=15
-    )
-
-    response.raise_for_status()
+    for attempt in range(2):
+        try:
+            response = requests.get(
+                OPEN_METEO_URL,
+                params=params,
+                timeout=(5, 20)
+            )
+            response.raise_for_status()
+            break
+        except (requests.Timeout, requests.ConnectionError):
+            if attempt == 1:
+                raise
 
     data = response.json()
 
@@ -338,7 +360,7 @@ def get_weather_forecast(
     # FINAL RESPONSE
     # =====================================================
 
-    return {
+    result = {
 
         "latitude":
             latitude,
@@ -360,3 +382,11 @@ def get_weather_forecast(
         "hourly_forecast":
             hourly_forecast
     }
+
+    set_cache(
+        cache_key,
+        result,
+        FORECAST_CACHE_TTL
+    )
+
+    return result
